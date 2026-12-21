@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.0
+
+Results by reference, as a setting of the server. In a pilot an LLM lost 3 valid planner plans while copying them into its answer (two lines missing of 40; one line reversed in 357).
+
+- **`PDDL_PLAN_BY_REFERENCE=1`** makes `classic_planner` and `numeric_planner` write the plan to a new file, one action per line, and return `{"plan_file": str, "plan_length": int, "solve_time": float}` without the plan text. `PDDL_PLAN_DIR` names the folder (default `~/plans`). The path can be passed as `plan` to `validate_plan` and `get_state_transition`.
+- In this mode the two tools' descriptions state the by-reference answer, and `save_plan` is not offered, since it would repeat what the planner did.
+- It is a setting of the whole server and not a parameter of a call, so that one run shows a caller one behaviour.
+- Unchanged without the variable: every answer and every description.
+
 ## 2.5.0
 
 Planner failures say why. Seen in a pilot of 432 trials: every failed `numeric_planner` call that was not a timeout (41 calls) was ENHSP running out of Java heap, and every failed `classic_planner` call that was not a timeout (9 calls) was Fast Downward rejecting a numeric domain. Both came back as `"Planner failed with status PlanGenerationResultStatus.INTERNAL_ERROR. log_tail: ..."` with a Java stack trace or a translator dump, so the caller could not tell a resource limit or a wrong choice of planner from a fault.

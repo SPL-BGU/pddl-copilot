@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import time
 import uuid
+import uuid
 
 from unified_planning.io import PDDLReader
 from unified_planning.shortcuts import OneshotPlanner, get_environment
@@ -238,6 +239,38 @@ except ValueError:
     ) from None
 DEFAULT_PLANS_DIR = os.path.expanduser("~/plans")
 
+# Results by reference: a setting of the whole server, not a choice per call.
+# With PDDL_PLAN_BY_REFERENCE=1 a planner writes the plan to a file and returns
+# the file's path and the plan's length in place of the plan text, so that a
+# caller never has to copy a long plan. PDDL_PLAN_DIR names the folder.
+BY_REFERENCE = os.environ.get("PDDL_PLAN_BY_REFERENCE", "").strip().lower() in ("1", "true", "yes")
+PLAN_DIR = os.path.expanduser(os.environ.get("PDDL_PLAN_DIR", "").strip() or DEFAULT_PLANS_DIR)
+
+_SOLVED_DOC = 'Solved:      {"plan": [str, ...], "solve_time": float}'
+_SOLVED_DOC_BY_REFERENCE = (
+    'Solved:      {"plan_file": str, "plan_length": int, "solve_time": float}\n'
+    '                     The plan is NOT in the answer: it is in the file at\n'
+    '                     "plan_file", one action per line. Pass that path as\n'
+    '                     `plan` to validate_plan or get_state_transition.'
+)
+
+
+def _planner_doc(fn):
+    """In by-reference mode the tool's description states the by-reference answer."""
+    if BY_REFERENCE:
+        assert _SOLVED_DOC in fn.__doc__
+        fn.__doc__ = fn.__doc__.replace(_SOLVED_DOC, _SOLVED_DOC_BY_REFERENCE)
+    return fn
+
+
+def _write_plan_file(plan: list[str]) -> str:
+    """Write a plan, one action per line, to a new file in PLAN_DIR."""
+    os.makedirs(PLAN_DIR, exist_ok=True)
+    path = os.path.join(PLAN_DIR, f"plan_{uuid.uuid4().hex[:12]}.solution")
+    with open(path, "x") as f:
+        f.write("".join(a + "\n" for a in plan))
+    return path
+
 os.makedirs(TEMP_DIR, exist_ok=True)
 
 # Fast Downward search strategy presets (UP parameter format)
@@ -368,6 +401,9 @@ def _solve(engine_name: str, domain: str, problem: str,
 
         if result.status in up_results.POSITIVE_OUTCOMES:
             plan = _extract_plan(result)
+            if BY_REFERENCE:
+                return {"plan_file": _write_plan_file(plan),
+                        "plan_length": len(plan), "solve_time": solve_time}
             return {"plan": plan, "solve_time": solve_time}
 
         status = result.status
@@ -434,6 +470,7 @@ def _solve(engine_name: str, domain: str, problem: str,
 # ---------------------------------------------------------------------------
 
 @mcp.tool(annotations={"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False})
+@_planner_doc
 def classic_planner(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
     problem: Annotated[str, Field(description="PDDL content string or absolute file path to a .pddl file for the problem definition.")],
@@ -482,6 +519,7 @@ def classic_planner(
 
 
 @mcp.tool(annotations={"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False})
+@_planner_doc
 def numeric_planner(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
     problem: Annotated[str, Field(description="PDDL content string or absolute file path to a .pddl file for the problem definition.")],
@@ -521,7 +559,12 @@ def numeric_planner(
     return _solve(engine_name="enhsp", domain=domain, problem=problem)
 
 
-@mcp.tool(annotations={"readOnlyHint": False, "idempotentHint": False, "openWorldHint": False})
+def _unless_by_reference(decorator):
+    """save_plan would repeat what the planner already did: not offered in by-reference mode."""
+    return (lambda fn: fn) if BY_REFERENCE else decorator
+
+
+@_unless_by_reference(mcp.tool(annotations={"readOnlyHint": False, "idempotentHint": False, "openWorldHint": False}))
 def save_plan(
     # Strict list[str] by design (not Union[str, list[str]] like validate_plan): save_plan only writes, so a wrong shape should surface a structured arg error via the FastMCP wrapper, not be silently coerced.
     plan: Annotated[list[str], Field(description="List of action strings to save.")],

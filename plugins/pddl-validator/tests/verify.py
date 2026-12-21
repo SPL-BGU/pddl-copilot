@@ -184,25 +184,39 @@ def run_test_body() -> int:
 
     def test_state_transition_verbose_default_has_report_details():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN)
-        assert set(result.keys()) == {"valid", "status", "report", "steps", "trajectory", "details"}, f"Unexpected keys: {result.keys()}"
+        assert set(result.keys()) == {"valid", "status", "report", "steps", "states", "details"}, f"Unexpected keys: {result.keys()}"
     test("get_state_transition (default verbose=True)", test_state_transition_verbose_default_has_report_details)
 
     def test_state_transition_verbose_false_slim():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN, verbose=False)
-        assert set(result.keys()) == {"valid", "status", "steps", "trajectory"}, f"Unexpected keys: {result.keys()}"
-        assert len(result["trajectory"]) >= 1
-        assert "boolean_fluents" in result["trajectory"][0]
+        assert set(result.keys()) == {"valid", "status", "steps", "states"}, f"Unexpected keys: {result.keys()}"
+        # "states": one per step plus the initial one, in PDDL notation, only what is true
+        assert len(result["states"]) == len(result["steps"]) + 1
+        assert result["states"][0]["step"] == 0 and result["states"][0]["action"] is None
+        for step, state in zip(result["steps"], result["states"][1:]):
+            assert state["step"] == step["index"] and state["action"] == step["action"]
+            assert set(state) == {"step", "action", "true_predicates", "numeric_values"}
+            assert all(p.startswith("(") and p.endswith(")") and "," not in p
+                       for p in state["true_predicates"]), state
+        # each step's reported boolean changes are what differs between its two states
+        for step, before, after in zip(result["steps"], result["states"], result["states"][1:]):
+            b, a = set(before["true_predicates"]), set(after["true_predicates"])
+            assert len(a - b) == sum(step["changes"]["boolean"].values()), step
+            assert len(b - a) == sum(not v for v in step["changes"]["boolean"].values()), step
+        from validator_server import _pddl_form, _number
+        assert _pddl_form("on(a, b)") == "(on a b)" and _pddl_form("handempty") == "(handempty)"
+        assert _number(5.0) == "5" and _number(2.5) == "2.5"
     test("get_state_transition (verbose=False slim, uncapped)", test_state_transition_verbose_false_slim)
 
     def test_state_transition_structure_error_surfaces_status():
-        # Undefined action: the plan never simulates, so steps/trajectory are empty.
+        # Undefined action: the plan never simulates, so steps/states are empty.
         # status must still distinguish this from an executed-but-failed plan.
         result = get_state_transition(DOMAIN, PROBLEM, plan=["(bogus-action a b)"], verbose=False)
         assert "error" not in result, result
         assert result["valid"] is False
         assert result["status"] == "STRUCTURE_ERROR", \
             f"expected STRUCTURE_ERROR for undefined action, got {result.get('status')}"
-        assert result["steps"] == [] and result["trajectory"] == []
+        assert result["steps"] == [] and result["states"] == []
     test("get_state_transition (structure error surfaces status)", test_state_transition_structure_error_surfaces_status)
 
     def test_numeric_validation():
@@ -218,7 +232,7 @@ def run_test_body() -> int:
         assert len(result["steps"]) == 2, f"Expected 2 steps, got {len(result['steps'])}"
         assert result["steps"][0]["action"] == "(pick-up a)"
         assert result["steps"][1]["action"] == "(stack a b)"
-        assert len(result["trajectory"]) > 0, "Expected trajectory data"
+        assert len(result["states"]) > 0, "Expected state data"
     test("get_state_transition (blocksworld)", test_state_transition)
 
     def test_state_transition_numeric():

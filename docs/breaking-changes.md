@@ -7,6 +7,25 @@ framework, which pins plugin behavior via its MCP bridge (`pddl_eval/chat.py`).
 
 ---
 
+## 2026-12-21 — States in PDDL notation, results by reference, failure reasons
+
+Marketplace `1.5.0 → 1.6.0`. From a pilot of the new experiment: an LLM lost valid planner plans while copying them, and planner failures did not say why.
+
+### pddl-validator `3.1.2 → 4.0.0` — BREAKING
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `get_state_transition` | The field `trajectory` (per step, `boolean_fluents` / `numeric_fluents` maps with names written `on(a, b)`) is removed. The new field `states` gives, per step, `{"step", "action", "true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}`; only what is true is listed. The last commit with `trajectory` is tagged `validator-trajectory-field-last`. | **breaking** | Read `states[i]["true_predicates"]` in place of the true keys of `trajectory[i]["boolean_fluents"]`. Experiments: the grader of the simulation task read `trajectory`; the fix that makes it read both fields is [SPL-BGU/pddl-copilot-experiments#222](https://github.com/SPL-BGU/pddl-copilot-experiments/pull/222). Merge it before the experiments use 4.0.0. |
+
+### pddl-solver `2.4.0 → 2.6.0`
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `classic_planner`, `numeric_planner` | Every error carries `reason` (`parse_error`, `bad_input`, `timeout`, `memory`, `unsupported`, `java_missing`, `internal_error`). A Java `OutOfMemoryError` and Fast Downward's "Error in requirements" now give a one-line `message` in place of `"Planner failed with status ... log_tail: ..."` (2.5.0). | **fix (behavior change)** | None for a reader of `error`. A reader that matched the old `log_tail` text for these two cases reads `reason`. |
+| `classic_planner`, `numeric_planner`, `save_plan` | With `PDDL_PLAN_BY_REFERENCE=1` on the server, a solved call returns `{"plan_file", "plan_length", "solve_time"}` without `plan`, the descriptions say so, and `save_plan` is not offered (2.6.0). Without the variable nothing changes. | **additive (opt-in)** | A caller that turns the mode on reads the plan from `plan_file`. |
+
+---
+
 ## 2026-05-23 — Validator tool split + descriptions audit
 
 Marketplace `1.3.0 → 1.4.0`. Triggered by the May-2026 follow-up review of MCP

@@ -215,6 +215,35 @@ def run_test_body() -> int:
         assert rc.returncode == 0, f"env-override subprocess failed: {rc.stderr.strip()}"
     test("env-var overrides (PDDL_TIMEOUT, PDDL_MAX_LOG_CHARS)", test_env_var_overrides)
 
+    def test_by_reference_mode():
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            code = (
+                "import sys, asyncio, os\n"
+                f"sys.path.insert(0, {str(SERVER_DIR)!r})\n"
+                "import solver_server as S\n"
+                f"r = S.classic_planner({DOMAIN!r}, {PROBLEM!r})\n"
+                "assert set(r) == {'plan_file', 'plan_length', 'solve_time'}, r\n"
+                "lines = open(r['plan_file']).read().splitlines()\n"
+                "assert len(lines) == r['plan_length'] > 0 and all(l.startswith('(') for l in lines), lines\n"
+                f"assert os.path.dirname(r['plan_file']) == os.path.realpath({d!r}) or os.path.dirname(r['plan_file']) == {d!r}, r\n"
+                "tools = asyncio.run(S.mcp.list_tools())\n"
+                "assert [t.name for t in tools] == ['classic_planner', 'numeric_planner'], tools\n"
+                "assert all('plan_file' in t.description for t in tools)\n"
+                f"e = S.classic_planner('(define (domain broken))', {PROBLEM!r})\n"
+                "assert e.get('error') is True and 'plan_file' not in e, e\n"
+            )
+            env = dict(os.environ, PDDL_PLAN_BY_REFERENCE="1", PDDL_PLAN_DIR=d)
+            rc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+            assert rc.returncode == 0, f"by-reference subprocess failed: {rc.stderr.strip()[-600:]}"
+    test("by-reference mode (PDDL_PLAN_BY_REFERENCE): plan file, no plan text, no save_plan",
+         test_by_reference_mode)
+
+    def test_normal_mode_keeps_plan_text():
+        result = classic_planner(DOMAIN, PROBLEM)
+        assert "plan" in result and "plan_file" not in result, result
+    test("default mode still returns the plan text", test_normal_mode_keeps_plan_text)
+
     def test_env_var_invalid_raises():
         code = (
             "import sys\n"
