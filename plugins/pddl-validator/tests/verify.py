@@ -184,14 +184,24 @@ def run_test_body() -> int:
 
     def test_state_transition_verbose_default_has_report_details():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN)
-        assert set(result.keys()) == {"valid", "status", "report", "steps", "trajectory", "details"}, f"Unexpected keys: {result.keys()}"
+        assert set(result.keys()) == {"valid", "status", "report", "steps", "trajectory", "states", "details"}, f"Unexpected keys: {result.keys()}"
     test("get_state_transition (default verbose=True)", test_state_transition_verbose_default_has_report_details)
 
     def test_state_transition_verbose_false_slim():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN, verbose=False)
-        assert set(result.keys()) == {"valid", "status", "steps", "trajectory"}, f"Unexpected keys: {result.keys()}"
+        assert set(result.keys()) == {"valid", "status", "steps", "trajectory", "states"}, f"Unexpected keys: {result.keys()}"
         assert len(result["trajectory"]) >= 1
         assert "boolean_fluents" in result["trajectory"][0]
+        # "states": the same states in PDDL notation, only what is true
+        assert len(result["states"]) == len(result["trajectory"])
+        for snap, state in zip(result["trajectory"], result["states"]):
+            assert state["step"] == snap["step"] and state["action"] == snap["action"]
+            assert len(state["true_predicates"]) == sum(snap["boolean_fluents"].values())
+            assert all(p.startswith("(") and p.endswith(")") and "," not in p
+                       for p in state["true_predicates"]), state
+        from validator_server import _pddl_form, _number
+        assert _pddl_form("on(a, b)") == "(on a b)" and _pddl_form("handempty") == "(handempty)"
+        assert _number(5.0) == "5" and _number(2.5) == "2.5"
     test("get_state_transition (verbose=False slim, uncapped)", test_state_transition_verbose_false_slim)
 
     def test_state_transition_structure_error_surfaces_status():

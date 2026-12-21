@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.0
+
+`get_state_transition` also returns the states in the notation of a PDDL answer.
+
+- **New field `states`:** for each step, `{"step", "action", "true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}`, step 0 being the initial state. Only what is true is listed, sorted. Before, a caller who had to state a state got every fluent as `on(a, b)` with true or false in `trajectory` and had to filter and rewrite it.
+- Unchanged: `trajectory`, `steps` and every other field; `validate_plan` and the other tools.
+
 ## 3.1.2
 
 Picks up pddl-pyvalidator 0.1.7, which makes plan execution faster on long plans. The library listed every ground fluent of the problem again at each plan step; it now lists them once and reads, at each step, only the fluents the applied action can change. On 294 plans of IPC 2026 numeric domains the results and reports are identical before and after, and the slowest validation fell from 77 s to 4 s (a 1,799-action plan). No plugin API change: dependency pin (`pddl-pyvalidator>=0.1.7`) and version bump only. Every plan gets the same verdict and the same report as before.

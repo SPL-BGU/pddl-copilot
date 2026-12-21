@@ -337,6 +337,21 @@ def validate_plan(
         return _syntax_result_to_dict(result, verbose)
 
 
+def _pddl_form(name: str) -> str:
+    """A fluent as pyvalidator names it, `on(a, b)` or `handempty`, in PDDL
+    notation: `(on a b)`, `(handempty)`."""
+    head, sep, rest = name.partition("(")
+    if not sep:
+        return f"({name.strip()})"
+    args = [a.strip() for a in rest.rstrip().removesuffix(")").split(",") if a.strip()]
+    return "(" + " ".join([head.strip(), *args]) + ")"
+
+
+def _number(value: float) -> str:
+    """5.0 as `5`, 2.5 as `2.5`."""
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
 @mcp.tool(annotations={"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False})
 def get_state_transition(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
@@ -354,14 +369,20 @@ def get_state_transition(
     An empty plan (`[]`) simulates the empty plan (initial state = final state).
 
     Returns:
-        verbose=True:  {"valid": bool, "status": str, "report": str, "steps": list, "trajectory": list, "details": dict}
-        verbose=False: {"valid": bool, "status": str, "steps": list, "trajectory": list}
+        verbose=True:  {"valid": bool, "status": str, "report": str, "steps": list, "trajectory": list, "states": list, "details": dict}
+        verbose=False: {"valid": bool, "status": str, "steps": list, "trajectory": list, "states": list}
                        (drops BOTH "report" and "details". This is asymmetric with
                         validate_plan, where verbose=False keeps "report".)
         Precondition:  {"valid": False, "status": "PRECONDITION_ERROR", "report": str, ...}
                        (numeric plan referenced an uninitialized fluent — verbose=True
                         adds a "details" key; steps/trajectory are not produced)
         Error:         {"error": True, "message": str}
+
+        "states" gives the state after each step in PDDL notation, ready to quote:
+        [{"step": int, "action": str | None,
+          "true_predicates": ["(on a b)", ...],      # only what is true
+          "numeric_values": ["(= (fuel t1) 5)", ...]}, ...]  (step 0 = initial state).
+        "trajectory" holds the same states as {name: true/false} maps.
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR",
         "PRECONDITION_ERROR". On a SYNTAX_ERROR (bad domain/problem), STRUCTURE_ERROR
@@ -414,6 +435,22 @@ def get_state_transition(
                 ]
             steps.append(step_data)
 
+        # The same states in the form a PDDL answer has: only what is true.
+        states = [
+            {
+                "step": snap.step,
+                "action": snap.action,
+                "true_predicates": sorted(
+                    _pddl_form(name) for name, on in snap.boolean_fluents.items() if on
+                ),
+                "numeric_values": sorted(
+                    f"(= {_pddl_form(name)} {_number(value)})"
+                    for name, value in snap.numeric_fluents.items()
+                ),
+            }
+            for snap in result.trajectory
+        ]
+
         # Build trajectory
         trajectory = []
         for snap in result.trajectory:
@@ -429,6 +466,7 @@ def get_state_transition(
             "status": result.status,
             "steps": steps,
             "trajectory": trajectory,
+            "states": states,
         }
         if verbose:
             out["report"] = result.report(verbose=True)
