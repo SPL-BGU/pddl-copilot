@@ -1,11 +1,13 @@
 # Changelog
 
-## 3.2.0
+## 4.0.0
 
-`get_state_transition` also returns the states in the notation of a PDDL answer.
+**Breaking:** `get_state_transition` returns the states in the notation of a PDDL answer, and no longer as true/false maps.
 
-- **New field `states`:** for each step, `{"step", "action", "true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}`, step 0 being the initial state. Only what is true is listed, sorted. Before, a caller who had to state a state got every fluent as `on(a, b)` with true or false in `trajectory` and had to filter and rewrite it.
-- Unchanged: `trajectory`, `steps` and every other field; `validate_plan` and the other tools.
+- **New field `states`** replaces `trajectory`: for each step, `{"step", "action", "true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}`, step 0 being the initial state. Only what is true is listed, sorted; a predicate that is not listed is false.
+- **Removed field `trajectory`** (`boolean_fluents` / `numeric_fluents` maps with names written `on(a, b)`). A caller who had to state a state had to filter and rewrite it, and with both fields every state would be sent twice. The last commit with `trajectory` is tagged `validator-trajectory-field-last`.
+- Migration: read `states[i]["true_predicates"]` in place of the keys of `trajectory[i]["boolean_fluents"]` whose value is true; numeric values are in `states[i]["numeric_values"]` as `(= (name args) value)`.
+- Unchanged: `steps` and every other field; `validate_plan` and the other tools.
 
 ## 3.1.2
 
