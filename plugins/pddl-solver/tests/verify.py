@@ -187,6 +187,21 @@ def run_test_body() -> int:
         assert result.get("error") is True
     test("classic_planner (malformed PDDL)", test_bad_pddl)
 
+    def test_failure_reasons():
+        from solver_server import _classify_failure
+        result = classic_planner("(define (domain broken))", PROBLEM)
+        assert result.get("reason") == "parse_error", result
+        result = classic_planner(NUMERIC_DOMAIN, NUMERIC_PROBLEM)
+        assert result.get("error") is True, result
+        assert result.get("reason") == "unsupported", result
+        assert "log_tail" not in result["message"], result
+        oom = ("[LogMessage(level=<LogLevel.ERROR: 4>, message='Exception in thread "
+               '"main" java.lang.OutOfMemoryError: Java heap space\\n\\tat x.H1(H1.java:279)\')]')
+        assert _classify_failure(oom) == ("memory", "Planner ran out of memory")
+        assert _classify_failure("some other planner crash") is None
+    test("planner failures carry a reason (parse_error, unsupported, memory)",
+         test_failure_reasons)
+
     def test_env_var_overrides():
         code = (
             "import sys\n"

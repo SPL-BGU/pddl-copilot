@@ -317,6 +317,26 @@ def _extract_plan(result) -> list[str]:
     return actions
 
 
+def _classify_failure(log: str) -> Optional[tuple[str, str]]:
+    """Read a failed planner's log. Returns (reason, message) when the log
+    names a cause that the planner status does not, else None.
+
+    Both planners report these cases as INTERNAL_ERROR, so without this the
+    caller gets a stack trace or a translator dump and cannot tell a resource
+    limit or an unsupported input from a fault of the planner.
+    """
+    if "java.lang.OutOfMemoryError" in log:
+        return "memory", "Planner ran out of memory"
+    if "Error in requirements" in log:
+        # `log` is the repr of a list of messages: newlines appear as "\\n".
+        m = re.search(r"Reason: (.*?)(?:\\n|\n|$)", log)
+        detail = m.group(1).strip().rstrip(".") if m else "unsupported requirement"
+        return "unsupported", (
+            f"This planner does not support the domain's requirements: {detail}"
+        )
+    return None
+
+
 def _solve(engine_name: str, domain: str, problem: str,
            params: dict = None) -> dict:
     """Common solve logic for both planners."""
@@ -325,13 +345,15 @@ def _solve(engine_name: str, domain: str, problem: str,
             dp = _ensure_file(domain, "domain.pddl", rd)
             pp = _ensure_file(problem, "problem.pddl", rd)
         except FileNotFoundError as e:
-            return {"error": True, "message": str(e)}
+            return {"error": True, "reason": "bad_input",
+                    "message": str(e)}
 
         try:
             reader = PDDLReader()
             up_problem = reader.parse_problem(dp, pp)
         except Exception as e:
-            return {"error": True, "message": f"PDDL parse error: {e}"}
+            return {"error": True, "reason": "parse_error",
+                    "message": f"PDDL parse error: {e}"}
 
         t1 = time.time()
         try:
@@ -339,7 +361,8 @@ def _solve(engine_name: str, domain: str, problem: str,
                                              params=params or {}) as planner:
                 result = planner.solve(up_problem, timeout=DEFAULT_TIMEOUT)
         except Exception as e:
-            return {"error": True, "message": f"Planner error: {e}"}
+            return {"error": True, "reason": "internal_error",
+                    "message": f"Planner error: {e}"}
         t2 = time.time()
         solve_time = round(t2 - t1, 3)
 
@@ -358,11 +381,11 @@ def _solve(engine_name: str, domain: str, problem: str,
                     "note": "Problem is unsolvable"}
 
         if status == up_results.PlanGenerationResultStatus.TIMEOUT:
-            return {"error": True,
+            return {"error": True, "reason": "timeout",
                     "message": f"Planner timed out after {DEFAULT_TIMEOUT}s"}
 
         if status == up_results.PlanGenerationResultStatus.MEMOUT:
-            return {"error": True,
+            return {"error": True, "reason": "memory",
                     "message": "Planner ran out of memory"}
 
         # INTERNAL_ERROR / UNSUPPORTED_PROBLEM / INTERMEDIATE — the planner did
@@ -376,7 +399,12 @@ def _solve(engine_name: str, domain: str, problem: str,
         # "Planner failed with status X" with the full log attached — still
         # actionable, just not auto-classified.
         trimmed_log = log[-MAX_FAILURE_LOG_CHARS:] if log else ""
-        if "Unable to locate a Java Runtime" in log:
+        reason = "internal_error"
+        classified = _classify_failure(log)
+        if classified:
+            reason, message = classified
+        elif "Unable to locate a Java Runtime" in log:
+            reason = "java_missing"
             message = (
                 "Java runtime not found — required by ENHSP. "
                 "Install OpenJDK 17+ (`brew install openjdk`) and restart "
@@ -393,6 +421,7 @@ def _solve(engine_name: str, domain: str, problem: str,
             message = f"Planner failed with status {status}"
         return {
             "error": True,
+            "reason": reason,
             "message": message,
             "status": str(status),
             "solve_time": solve_time,
@@ -426,13 +455,18 @@ def classic_planner(
         Solved:      {"plan": [str, ...], "solve_time": float}
         Unsolvable:  {"plan": [], "solve_time": float,
                       "note": "Problem is unsolvable"}
-        Error:       {"error": True, "message": str, ...}
-                      Common error causes:
-                      - PDDL parse error ("PDDL parse error: ...")
-                      - planner timeout ("Planner timed out after Ns")
-                      - planner memout ("Planner ran out of memory")
-                      - internal/unsupported failure ("Planner failed with
-                        status ...", with a truncated `log` field attached)"""
+        Error:       {"error": True, "reason": str, "message": str, ...}
+                      `reason` is one of:
+                      - "parse_error": the PDDL could not be parsed
+                      - "bad_input": an argument is neither PDDL text nor an
+                        existing file
+                      - "timeout": the planner reached its time limit
+                      - "memory": the planner ran out of memory
+                      - "unsupported": the domain needs a feature this
+                        planner lacks (e.g. numeric fluents: use
+                        numeric_planner)
+                      - "internal_error": any other failure ("Planner failed
+                        with status ...", with a truncated `log` field)"""
     if strategy not in FD_STRATEGIES:
         return {
             "error": True,
@@ -473,13 +507,17 @@ def numeric_planner(
         Solved:      {"plan": [str, ...], "solve_time": float}
         Unsolvable:  {"plan": [], "solve_time": float,
                       "note": "Problem is unsolvable"}
-        Error:       {"error": True, "message": str, ...}
-                      Common error causes:
-                      - missing Java runtime (see above)
-                      - PDDL parse error ("PDDL parse error: ...")
-                      - planner timeout / memout
-                      - internal/unsupported failure ("Planner failed with
-                        status ...", with a truncated `log` field attached)"""
+        Error:       {"error": True, "reason": str, "message": str, ...}
+                      `reason` is one of:
+                      - "java_missing": no Java runtime (see above)
+                      - "parse_error": the PDDL could not be parsed
+                      - "bad_input": an argument is neither PDDL text nor an
+                        existing file
+                      - "timeout": the planner reached its time limit
+                      - "memory": the planner ran out of memory; a larger
+                        search will not fit, the problem is not shown unsolvable
+                      - "internal_error": any other failure ("Planner failed
+                        with status ...", with a truncated `log` field)"""
     return _solve(engine_name="enhsp", domain=domain, problem=problem)
 
 
