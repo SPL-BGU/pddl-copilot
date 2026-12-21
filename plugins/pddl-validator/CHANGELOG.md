@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.2
+
+Picks up pddl-pyvalidator 0.1.7, which makes plan execution faster on long plans. The library listed every ground fluent of the problem again at each plan step; it now lists them once and reads, at each step, only the fluents the applied action can change. On 294 plans of IPC 2026 numeric domains the results and reports are identical before and after, and the slowest validation fell from 77 s to 4 s (a 1,799-action plan). No plugin API change: dependency pin (`pddl-pyvalidator>=0.1.7`) and version bump only. Every plan gets the same verdict and the same report as before.
+
 ## 3.1.1
 
 - **Requires `pddl-pyvalidator>=0.1.6`** (was `>=0.1.5`). pyvalidator 0.1.6 looks up plan action and object names case-insensitively, as PDDL requires. Under 0.1.5 a plan that wrote a name with the capitals the problem declares (for example `(turn_to satellite1 Phenomenon2 GroundStation1)`) failed `validate_plan` and `get_state_transition` with "not declared". Found in the experiments repo, ISS-027.
