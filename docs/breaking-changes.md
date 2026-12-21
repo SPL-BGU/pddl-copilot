@@ -15,7 +15,7 @@ Marketplace `1.5.0 → 1.6.0`. From a pilot of the new experiment: an LLM lost v
 
 | Tool | Change | Type | Migration |
 |---|---|---|---|
-| `get_state_transition` | The field `trajectory` (per step, `boolean_fluents` / `numeric_fluents` maps with names written `on(a, b)`) is removed. The new field `states` gives, per step, `{"step", "action", "true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}`; only what is true is listed. The last commit with `trajectory` is tagged `validator-trajectory-field-last`. | **breaking** | Read `states[i]["true_predicates"]` in place of the true keys of `trajectory[i]["boolean_fluents"]`. Experiments: `pddl_eval/scoring.py` reads `boolean_fluents` from this tool's trace as the oracle of the simulation task; it runs on a frozen copy of the tools and must be changed before it is pointed at 4.0.0. |
+| `get_state_transition` | The field `trajectory` (per step, `boolean_fluents` / `numeric_fluents` maps with names written `on(a, b)`) is removed. The new field `states` gives, per step, `{"step", "action", "true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}`; only what is true is listed. The last commit with `trajectory` is tagged `validator-trajectory-field-last`. | **breaking** | Read `states[i]["true_predicates"]` in place of the true keys of `trajectory[i]["boolean_fluents"]`. Experiments: the grader of the simulation task read `trajectory`; the fix that makes it read both fields is [SPL-BGU/pddl-copilot-experiments#222](https://github.com/SPL-BGU/pddl-copilot-experiments/pull/222). Merge it before the experiments use 4.0.0. |
 
 ### pddl-solver `2.4.0 → 2.6.0`
 
