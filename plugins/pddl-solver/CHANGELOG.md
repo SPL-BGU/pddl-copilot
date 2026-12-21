@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0
+
+Planner failures say why. Seen in a pilot of 432 trials: every failed `numeric_planner` call that was not a timeout (41 calls) was ENHSP running out of Java heap, and every failed `classic_planner` call that was not a timeout (9 calls) was Fast Downward rejecting a numeric domain. Both came back as `"Planner failed with status PlanGenerationResultStatus.INTERNAL_ERROR. log_tail: ..."` with a Java stack trace or a translator dump, so the caller could not tell a resource limit or a wrong choice of planner from a fault.
+
+- **New `reason` field on every error of `classic_planner` and `numeric_planner`:** `"parse_error"`, `"bad_input"`, `"timeout"`, `"memory"`, `"unsupported"`, `"java_missing"` or `"internal_error"`.
+- **Out of memory is recognised from the log.** A `java.lang.OutOfMemoryError` now returns `reason: "memory"` and the message `"Planner ran out of memory"`, the same message the `MEMOUT` status already gave.
+- **An unsupported requirement is recognised from the log.** Fast Downward's "Error in requirements" now returns `reason: "unsupported"` and a one-line message that names the requirement, e.g. `"This planner does not support the domain's requirements: Invalid requirement. Got: :numeric-fluents"`.
+- Unchanged: `error`, `status`, `solve_time` and `log` on these answers; the message of every other failure; every successful answer.
+
 ## 2.4.0
 
 Sweep-5 tool-use error UX improvements. Motivated by ~17.6k silent failures observed when small models (Qwen3.5_0.8B, Qwen3.5_4B) called tools with missing or wrong-typed args and FastMCP's pydantic dump was unparseable; see the sweep-5 report in the experiments sibling repo for full numbers.
