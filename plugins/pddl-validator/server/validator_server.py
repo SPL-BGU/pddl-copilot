@@ -352,15 +352,31 @@ def _number(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
+def _numeric_form(name: str, value: float) -> str:
+    """A numeric fluent and its value in PDDL notation: `(= (fuel t1) 5)`."""
+    return f"(= {_pddl_form(name)} {_number(value)})"
+
+
+def _full_state(snap) -> dict:
+    """One whole state in the notation of a PDDL answer: only what is true."""
+    return {
+        "true_predicates": sorted(
+            _pddl_form(name) for name, on in snap.boolean_fluents.items() if on),
+        "numeric_values": sorted(
+            _numeric_form(name, value) for name, value in snap.numeric_fluents.items()),
+    }
+
+
 @mcp.tool(annotations={"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False})
 def get_state_transition(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
     problem: Annotated[str, Field(description="PDDL content string or absolute file path to a .pddl file for the problem definition.")],
     plan: Annotated[Union[str, list[str]], Field(description="Plan as list of action strings, content string, or absolute file path. An empty list simulates the empty plan (initial state = final state).")],
-    verbose: Annotated[bool, Field(description="When True (default), returns the verbose pyvalidator 'report' and 'details' fields alongside the structured steps/states. Set False to drop both for size-sensitive callers.")] = True,
+    verbose: Annotated[bool, Field(description="When True (default), returns the verbose pyvalidator 'report' and 'details' fields alongside the structured steps and states. Set False to drop both for size-sensitive callers.")] = True,
 ) -> dict:
-    """Simulates plan execution step-by-step and returns the state after each action,
-    with rich precondition-failure diagnostics on bad steps (current values, deficits).
+    """Simulates plan execution step-by-step. Returns the full initial state, what each
+    action changes, and the full final state, with rich precondition-failure diagnostics
+    on bad steps (current values, deficits).
     Use this to debug WHY a plan fails or inspect intermediate states. For a PASS/FAIL
     verdict only, use validate_plan (cheaper, flat shape). For a clean state-action-state
     sequence on a known-valid plan (training data, visualization, backend-agnostic
@@ -369,25 +385,31 @@ def get_state_transition(
     An empty plan (`[]`) simulates the empty plan (initial state = final state).
 
     Returns:
-        verbose=True:  {"valid": bool, "status": str, "report": str, "steps": list, "states": list, "details": dict}
-        verbose=False: {"valid": bool, "status": str, "steps": list, "states": list}
+        verbose=True:  {"valid": bool, "status": str, "report": str, "initial_state": dict, "steps": list, "final_state": dict, "details": dict}
+        verbose=False: {"valid": bool, "status": str, "initial_state": dict, "steps": list, "final_state": dict}
                        (drops BOTH "report" and "details". This is asymmetric with
                         validate_plan, where verbose=False keeps "report".)
         Precondition:  {"valid": False, "status": "PRECONDITION_ERROR", "report": str, ...}
                        (numeric plan referenced an uninitialized fluent — verbose=True
-                        adds a "details" key; steps/states are not produced)
+                        adds a "details" key; steps and the two states are not produced)
         Error:         {"error": True, "message": str}
 
-        "states" gives the state after each step in PDDL notation, ready to quote:
-        [{"step": int, "action": str | None,
-          "true_predicates": ["(on a b)", ...],      # only what is true
-          "numeric_values": ["(= (fuel t1) 5)", ...]}, ...]  (step 0 = initial state).
-        A predicate that is not listed is false.
+        "initial_state" and "final_state" are whole states in PDDL notation:
+        {"true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}.
+        A predicate that is not listed is false. When a step fails, "final_state" is the
+        state in which that step was tried.
+
+        Each entry of "steps" is {"index", "action", "status", "changes"}, where "changes"
+        holds only what the action changed:
+        {"now_true": ["(holding a)"], "now_false": ["(clear a)"],
+         "numeric_values": ["(= (fuel t1) 4)"]}   (the new values).
+        The state after step k is "initial_state" with the changes of steps 1..k applied.
+        A failed step has "unsatisfied_preconditions" in place of "changes".
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR",
         "PRECONDITION_ERROR". On a SYNTAX_ERROR (bad domain/problem), STRUCTURE_ERROR
         (undefined action, wrong arity) or PRECONDITION_ERROR (uninitialized numeric
-        fluent) the plan never simulates, so "steps"/"states" are empty — read
+        fluent) the plan never simulates, so "steps" is empty and the two states are null — read
         "status" to tell that apart from a plan that executed and failed."""
     with _request_dir() as rd:
         try:
@@ -416,11 +438,12 @@ def get_state_transition(
             }
             if step.status == "OK":
                 step_data["changes"] = {
-                    "boolean": step.boolean_changes,
-                    "numeric": {
-                        k: {"before": v.before, "after": v.after}
-                        for k, v in step.numeric_changes.items()
-                    },
+                    "now_true": sorted(
+                        _pddl_form(k) for k, on in step.boolean_changes.items() if on),
+                    "now_false": sorted(
+                        _pddl_form(k) for k, on in step.boolean_changes.items() if not on),
+                    "numeric_values": sorted(
+                        _numeric_form(k, v.after) for k, v in step.numeric_changes.items()),
                 }
             else:
                 step_data["unsatisfied_preconditions"] = [
@@ -435,27 +458,15 @@ def get_state_transition(
                 ]
             steps.append(step_data)
 
-        # The state after each step in the notation of a PDDL answer: only what is true.
-        states = [
-            {
-                "step": snap.step,
-                "action": snap.action,
-                "true_predicates": sorted(
-                    _pddl_form(name) for name, on in snap.boolean_fluents.items() if on
-                ),
-                "numeric_values": sorted(
-                    f"(= {_pddl_form(name)} {_number(value)})"
-                    for name, value in snap.numeric_fluents.items()
-                ),
-            }
-            for snap in result.trajectory
-        ]
-
+        # Whole states only at the two ends: a whole state per step repeats every fact that
+        # never changes, and made one answer 27 million characters long.
+        snaps = result.trajectory
         out = {
             "valid": result.is_valid,
             "status": result.status,
+            "initial_state": _full_state(snaps[0]) if snaps else None,
             "steps": steps,
-            "states": states,
+            "final_state": _full_state(snaps[-1]) if snaps else None,
         }
         if verbose:
             out["report"] = result.report(verbose=True)

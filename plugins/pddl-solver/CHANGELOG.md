@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1
+
+- By-reference mode only: the planners' descriptions no longer suggest passing the plan file to `get_state_transition`, only to `validate_plan`. In a pilot one LLM called the simulator on the file in 18 of 19 trials with a planner plan. No answer changes.
+
 ## 2.6.0
 
 Results by reference, as a setting of the server. In a pilot an LLM lost 3 valid planner plans while copying them into its answer (two lines missing of 40; one line reversed in 357).
