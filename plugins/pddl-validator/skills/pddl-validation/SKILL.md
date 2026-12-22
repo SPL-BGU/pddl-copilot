@@ -41,7 +41,7 @@ The three `validate_*` tools return:
 - `report` — human-readable text summary.
 - `details` (verbose=True only) — full structured validation result.
 
-`get_state_transition` returns `valid` + `status` + `steps[]` + `states[]` (and `report` + `details` if verbose=True). A `SYNTAX_ERROR`/`STRUCTURE_ERROR`/`PRECONDITION_ERROR` `status` means the plan never simulated (empty `steps`/`states`); a `VALID`/`INVALID` `status` means it executed. Invalid steps include per-precondition failure diagnostics with current values and deficit amounts.
+`get_state_transition` returns `valid` + `status` + `initial_state` + `steps[]` + `final_state` (and `report` + `details` if verbose=True). A `SYNTAX_ERROR`/`STRUCTURE_ERROR`/`PRECONDITION_ERROR` `status` means the plan never simulated (empty `steps`, null states); a `VALID`/`INVALID` `status` means it executed. Invalid steps include per-precondition failure diagnostics with current values and deficit amounts.
 
 ### `verbose=False` (size-sensitive callers)
 
@@ -49,7 +49,7 @@ Use `verbose=False` when the caller has a tight context window (e.g., small loca
 
 The slim shapes are **asymmetric by intent**, matching each tool's information geometry:
 - `validate_domain` / `validate_problem` / `validate_plan` slim: drops `details` only. `report` stays — it is the primary human-readable summary; removing it would leave only a boolean and a status string.
-- `get_state_transition` slim: drops **both** `report` and `details`. `steps[]` (per-step action, status, changes, unsatisfied preconditions) and `states[]` (the true predicates as `(on a b)` and the numeric values as `(= (fuel t1) 5)` at each state) already encode the structured content that `report` narrates in prose; a text echo is redundant.
+- `get_state_transition` slim: drops **both** `report` and `details`. `steps[]` (per-step action, status, changes, unsatisfied preconditions) and the full `initial_state` and `final_state` (the true predicates as `(on a b)` and the numeric values as `(= (fuel t1) 5)`) already encode the structured content that `report` narrates in prose; a text echo is redundant.
 
 Default (`verbose=True`) preserves the full shape.
 

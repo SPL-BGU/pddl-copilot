@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.0.0
+
+**Breaking:** `get_state_transition` returns whole states only at the start and at the end, and the changes of each step in between.
+
+- **`states` is replaced by `initial_state` and `final_state`**, each `{"true_predicates", "numeric_values"}` in PDDL notation. When a step fails, `final_state` is the state in which it was tried. Both are null when the plan never simulates.
+- **`steps[i].changes` is now in PDDL notation too:** `{"now_true": ["(holding a)"], "now_false": ["(clear a)"], "numeric_values": ["(= (fuel t1) 4)"]}`, in place of `{"boolean": {"holding(a)": true}, "numeric": {name: {"before", "after"}}}`.
+- Why: a whole state per step repeats every fact that never changes. In a pilot, answers of 1.8 and 27.4 million characters made the next request too long for the LLM.
+- Nothing is lost: the state after step k is `initial_state` with the changes of steps 1..k applied (tested against the library's own states).
+- The last version with `states` is 4.0.0 (commit 5ea4009).
+- Not changed: with `verbose=True` the `details` field still holds every state.
+
 ## 4.0.0
 
 **Breaking:** `get_state_transition` returns the states in the notation of a PDDL answer, and no longer as true/false maps.

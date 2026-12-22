@@ -184,39 +184,54 @@ def run_test_body() -> int:
 
     def test_state_transition_verbose_default_has_report_details():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN)
-        assert set(result.keys()) == {"valid", "status", "report", "steps", "states", "details"}, f"Unexpected keys: {result.keys()}"
+        assert set(result.keys()) == {"valid", "status", "report", "initial_state", "steps", "final_state", "details"}, f"Unexpected keys: {result.keys()}"
     test("get_state_transition (default verbose=True)", test_state_transition_verbose_default_has_report_details)
+
+    def _assert_changes_lead_to_every_state(domain, problem, plan):
+        """The initial state plus the changes gives the library's own state after every step."""
+        from pyval import PDDLValidator
+        from validator_server import _full_state, _request_dir, _ensure_file, _ensure_plan_file
+        r = get_state_transition(domain, problem, plan, verbose=False)
+        with _request_dir() as rd:
+            snaps = PDDLValidator().validate(
+                _ensure_file(domain, "domain.pddl", rd), _ensure_file(problem, "problem.pddl", rd),
+                _ensure_plan_file(plan, "plan.solution", rd)).trajectory
+        true = set(r["initial_state"]["true_predicates"])
+        key = lambda v: v.rsplit(" ", 1)[0]  # noqa: E731
+        nums = {key(v): v for v in r["initial_state"]["numeric_values"]}
+        assert len(snaps) == len(r["steps"]) + 1
+        for step, snap in zip(r["steps"], snaps[1:]):
+            c = step["changes"]
+            assert c["now_true"] or c["now_false"] or c["numeric_values"], step
+            true = (true - set(c["now_false"])) | set(c["now_true"])
+            nums.update({key(v): v for v in c["numeric_values"]})
+            assert {"true_predicates": sorted(true), "numeric_values": sorted(nums.values())} == _full_state(snap), step
+        assert r["final_state"] == _full_state(snaps[-1])
 
     def test_state_transition_verbose_false_slim():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN, verbose=False)
-        assert set(result.keys()) == {"valid", "status", "steps", "states"}, f"Unexpected keys: {result.keys()}"
-        # "states": one per step plus the initial one, in PDDL notation, only what is true
-        assert len(result["states"]) == len(result["steps"]) + 1
-        assert result["states"][0]["step"] == 0 and result["states"][0]["action"] is None
-        for step, state in zip(result["steps"], result["states"][1:]):
-            assert state["step"] == step["index"] and state["action"] == step["action"]
-            assert set(state) == {"step", "action", "true_predicates", "numeric_values"}
-            assert all(p.startswith("(") and p.endswith(")") and "," not in p
-                       for p in state["true_predicates"]), state
-        # each step's reported boolean changes are what differs between its two states
-        for step, before, after in zip(result["steps"], result["states"], result["states"][1:]):
-            b, a = set(before["true_predicates"]), set(after["true_predicates"])
-            assert len(a - b) == sum(step["changes"]["boolean"].values()), step
-            assert len(b - a) == sum(not v for v in step["changes"]["boolean"].values()), step
+        assert set(result.keys()) == {"valid", "status", "initial_state", "steps", "final_state"}, f"Unexpected keys: {result.keys()}"
+        assert all(set(s["changes"]) == {"now_true", "now_false", "numeric_values"} for s in result["steps"])
+        _assert_changes_lead_to_every_state(DOMAIN, PROBLEM, VALID_PLAN)
+        _assert_changes_lead_to_every_state(NUMERIC_DOMAIN, NUMERIC_PROBLEM, NUMERIC_PLAN)
+        # A failed step: the final state is the one in which it was tried.
+        failed = get_state_transition(DOMAIN, PROBLEM, ["(pick-up a)", "(pick-up b)"], verbose=False)
+        assert failed["steps"][-1]["status"] == "FAILED" and "changes" not in failed["steps"][-1], failed
+        assert "(holding a)" in failed["final_state"]["true_predicates"], failed
         from validator_server import _pddl_form, _number
         assert _pddl_form("on(a, b)") == "(on a b)" and _pddl_form("handempty") == "(handempty)"
         assert _number(5.0) == "5" and _number(2.5) == "2.5"
     test("get_state_transition (verbose=False slim, uncapped)", test_state_transition_verbose_false_slim)
 
     def test_state_transition_structure_error_surfaces_status():
-        # Undefined action: the plan never simulates, so steps/states are empty.
+        # Undefined action: the plan never simulates, so there are no steps or states.
         # status must still distinguish this from an executed-but-failed plan.
         result = get_state_transition(DOMAIN, PROBLEM, plan=["(bogus-action a b)"], verbose=False)
         assert "error" not in result, result
         assert result["valid"] is False
         assert result["status"] == "STRUCTURE_ERROR", \
             f"expected STRUCTURE_ERROR for undefined action, got {result.get('status')}"
-        assert result["steps"] == [] and result["states"] == []
+        assert result["steps"] == [] and result["initial_state"] is None and result["final_state"] is None
     test("get_state_transition (structure error surfaces status)", test_state_transition_structure_error_surfaces_status)
 
     def test_numeric_validation():
@@ -232,7 +247,7 @@ def run_test_body() -> int:
         assert len(result["steps"]) == 2, f"Expected 2 steps, got {len(result['steps'])}"
         assert result["steps"][0]["action"] == "(pick-up a)"
         assert result["steps"][1]["action"] == "(stack a b)"
-        assert len(result["states"]) > 0, "Expected state data"
+        assert "(on a b)" in result["final_state"]["true_predicates"], result["final_state"]
     test("get_state_transition (blocksworld)", test_state_transition)
 
     def test_state_transition_numeric():
@@ -241,7 +256,7 @@ def run_test_body() -> int:
         assert len(result["steps"]) == 1
         step = result["steps"][0]
         assert step["status"] == "OK"
-        assert "numeric" in step.get("changes", {}), f"Expected numeric changes: {step}"
+        assert step["changes"]["numeric_values"], f"Expected numeric changes: {step}"
     test("get_state_transition (numeric)", test_state_transition_numeric)
 
     def test_typed_hierarchy_subtype_accepted():

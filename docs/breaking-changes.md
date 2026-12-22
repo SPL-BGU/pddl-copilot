@@ -7,6 +7,24 @@ framework, which pins plugin behavior via its MCP bridge (`pddl_eval/chat.py`).
 
 ---
 
+## 2026-12-22 — The simulator returns changes, not a whole state per step
+
+Marketplace `1.6.0 → 1.7.0`. In a pilot, simulator answers of 1.8 and 27.4 million characters made the next request too long for the LLM.
+
+### pddl-validator `4.0.0 → 5.0.0` — BREAKING
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `get_state_transition` | `states` is replaced by `initial_state` and `final_state` (each `{"true_predicates", "numeric_values"}`). `steps[i].changes` is now `{"now_true", "now_false", "numeric_values"}` in PDDL notation, in place of `{"boolean", "numeric"}` maps. The last commit with `states` is 5ea4009. | **breaking** | The state after step k is `initial_state` with the changes of steps 1..k applied. Experiments: the grader's fix is [SPL-BGU/pddl-copilot-experiments#225](https://github.com/SPL-BGU/pddl-copilot-experiments/pull/225). Merge it before the experiments use 5.0.0. |
+
+### pddl-solver `2.6.0 → 2.6.1`
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `classic_planner`, `numeric_planner` | By-reference mode only: the description suggests passing the plan file to `validate_plan`, and no longer to `get_state_transition`. | doc-only | None. |
+
+---
+
 ## 2026-12-21 — States in PDDL notation, results by reference, failure reasons
 
 Marketplace `1.5.0 → 1.6.0`. From a pilot of the new experiment: an LLM lost valid planner plans while copying them, and planner failures did not say why.

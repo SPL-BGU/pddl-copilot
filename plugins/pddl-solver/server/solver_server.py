@@ -250,8 +250,8 @@ _SOLVED_DOC = 'Solved:      {"plan": [str, ...], "solve_time": float}'
 _SOLVED_DOC_BY_REFERENCE = (
     'Solved:      {"plan_file": str, "plan_length": int, "solve_time": float}\n'
     '                     The plan is NOT in the answer: it is in the file at\n'
-    '                     "plan_file", one action per line. Pass that path as\n'
-    '                     `plan` to validate_plan or get_state_transition.'
+    '                     "plan_file", one action per line. To check it,\n'
+    '                     pass that path as `plan` to validate_plan.'
 )
 
 
