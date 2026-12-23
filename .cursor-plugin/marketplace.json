@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "PDDL planning tools marketplace",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "pluginRoot": "plugins"
   },
   "plugins": [
@@ -16,7 +16,7 @@
         "name": "SPL-BGU"
       },
       "license": "MIT",
-      "version": "2.6.1",
+      "version": "2.7.0",
       "source": "./plugins/pddl-solver",
       "homepage": "https://github.com/SPL-BGU/pddl-copilot",
       "repository": "https://github.com/SPL-BGU/pddl-copilot",
