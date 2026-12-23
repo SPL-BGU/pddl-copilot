@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.7.0
+
+**A planner no longer calls a solvable problem unsolvable.** Every run that ended without a plan came back as `"Problem is unsolvable"`. The default strategy of `classic_planner` can miss plans: on a Sokoban problem with a plan of 10 steps it ended without one, and the tool said that there is none.
+
+- `"Problem is unsolvable"` is now said only when it is proven: Fast Downward reports a proof, which `astar_lmcut` and `lazy_greedy_ff` can give, or its translator finds the goal out of reach.
+- Otherwise the note is `"No plan found. This search can miss plans, so the problem may still have one. ..."`. `numeric_planner` always answers so, because its engine reports every run without a plan as proven.
+- Unchanged: `plan` is `[]` and `solve_time` is given in both cases; every solved answer and every error.
+- The two planners' descriptions tell the two cases apart.
+- **The planners are pinned** in `requirements.txt` (`unified-planning==1.3.0`, `up-fast-downward==1.0.0`, `fast-downward-translate==26.6.0`, `up-enhsp==0.1.1`, the versions a fresh install got before). They floated, so one commit of the plugin could mean two planners. An environment built earlier keeps its versions until it is rebuilt.
+
 ## 2.6.1
 
 - By-reference mode only: the planners' descriptions no longer suggest passing the plan file to `get_state_transition`, only to `validate_plan`. In a pilot one LLM called the simulator on the file in 18 of 19 trials with a planner plan. No answer changes.

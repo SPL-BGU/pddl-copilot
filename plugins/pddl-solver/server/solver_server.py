@@ -350,6 +350,26 @@ def _extract_plan(result) -> list[str]:
     return actions
 
 
+NOTE_UNSOLVABLE = "Problem is unsolvable"
+NOTE_NO_PLAN_FOUND = {
+    "fast-downward": ("No plan found. This search can miss plans, so the problem may still have "
+                      "one. Another strategy may find it."),
+    "enhsp": "No plan found. This search can miss plans, so the problem may still have one.",
+}
+
+
+def _proves_unsolvable(engine_name: str, status, log: str) -> bool:
+    """True when a run that ended without a plan shows that there is none.
+
+    Fast Downward says so itself (from up-fast-downward 1.0.0 on, which `requirements.txt`
+    pins), and its translator does when the goal is out of reach even with deletes ignored.
+    ENHSP's engine reports every run without a plan as proven, so its status is no proof.
+    """
+    return engine_name == "fast-downward" and (
+        status == up_results.PlanGenerationResultStatus.UNSOLVABLE_PROVEN
+        or "No relaxed solution! Generating unsolvable task" in log)
+
+
 def _classify_failure(log: str) -> Optional[tuple[str, str]]:
     """Read a failed planner's log. Returns (reason, message) when the log
     names a cause that the planner status does not, else None.
@@ -413,8 +433,9 @@ def _solve(engine_name: str, domain: str, problem: str,
             up_results.PlanGenerationResultStatus.UNSOLVABLE_PROVEN,
             up_results.PlanGenerationResultStatus.UNSOLVABLE_INCOMPLETELY,
         ):
+            proven = _proves_unsolvable(engine_name, status, log)
             return {"plan": [], "solve_time": solve_time,
-                    "note": "Problem is unsolvable"}
+                    "note": NOTE_UNSOLVABLE if proven else NOTE_NO_PLAN_FOUND[engine_name]}
 
         if status == up_results.PlanGenerationResultStatus.TIMEOUT:
             return {"error": True, "reason": "timeout",
@@ -491,7 +512,11 @@ def classic_planner(
     Returns:
         Solved:      {"plan": [str, ...], "solve_time": float}
         Unsolvable:  {"plan": [], "solve_time": float,
-                      "note": "Problem is unsolvable"}
+                      "note": "Problem is unsolvable"}   (proven)
+        No plan:     {"plan": [], "solve_time": float, "note": "No plan found. ..."}
+                      The search ended without a plan and can miss plans: this does
+                      NOT show that the problem is unsolvable. Try another strategy;
+                      "astar_lmcut" and "lazy_greedy_ff" can prove that there is no plan.
         Error:       {"error": True, "reason": str, "message": str, ...}
                       `reason` is one of:
                       - "parse_error": the PDDL could not be parsed
@@ -543,8 +568,9 @@ def numeric_planner(
 
     Returns:
         Solved:      {"plan": [str, ...], "solve_time": float}
-        Unsolvable:  {"plan": [], "solve_time": float,
-                      "note": "Problem is unsolvable"}
+        No plan:     {"plan": [], "solve_time": float, "note": "No plan found. ..."}
+                      The search ended without a plan and can miss plans: this does
+                      NOT show that the problem is unsolvable.
         Error:       {"error": True, "reason": str, "message": str, ...}
                       `reason` is one of:
                       - "java_missing": no Java runtime (see above)

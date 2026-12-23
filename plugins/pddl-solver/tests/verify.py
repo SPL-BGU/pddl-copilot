@@ -187,6 +187,27 @@ def run_test_body() -> int:
         assert result.get("error") is True
     test("classic_planner (malformed PDDL)", test_bad_pddl)
 
+    def test_unsolvable_only_when_proven():
+        from solver_server import NOTE_NO_PLAN_FOUND, NOTE_UNSOLVABLE
+        # Two boxes; the default strategy ends without a plan, a plan of 10 steps exists.
+        solvable = (Path(__file__).parent / "sokoban_missed_by_cea.pddl").read_text()
+        domain = (Path(__file__).parent / "sokoban_domain.pddl").read_text()
+        missed = classic_planner(domain, solvable)
+        assert missed.get("plan") == [] and missed["note"] == NOTE_NO_PLAN_FOUND["fast-downward"], missed
+        assert len(classic_planner(domain, solvable, strategy="lazy_greedy_ff")["plan"]) == 10
+        # x and y each use up (a): never both (b) and (e). Needs a search to see.
+        conflict = ("(define (domain u) (:requirements :strips) (:predicates (a) (b) (e)) "
+                    "(:action x :parameters () :precondition (a) :effect (and (b) (not (a)))) "
+                    "(:action y :parameters () :precondition (a) :effect (and (e) (not (a)))))",
+                    "(define (problem q) (:domain u) (:init (a)) (:goal (and (b) (e))))")
+        for strategy in ("astar_lmcut", "lazy_greedy_ff"):
+            assert classic_planner(*conflict, strategy=strategy)["note"] == NOTE_UNSOLVABLE
+        assert classic_planner(*conflict)["note"] == NOTE_NO_PLAN_FOUND["fast-downward"]
+        # (c) is in no effect: the translator proves it for every strategy.
+        never = (conflict[0].replace("(e))", "(e) (c))", 1), conflict[1].replace("(e)", "(c)"))
+        assert classic_planner(*never)["note"] == NOTE_UNSOLVABLE
+    test("no plan: 'unsolvable' is said only when proven", test_unsolvable_only_when_proven)
+
     def test_failure_reasons():
         from solver_server import _classify_failure
         result = classic_planner("(define (domain broken))", PROBLEM)

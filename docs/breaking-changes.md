@@ -7,6 +7,18 @@ framework, which pins plugin behavior via its MCP bridge (`pddl_eval/chat.py`).
 
 ---
 
+## 2026-12-23 — "Unsolvable" only when proven
+
+Marketplace `1.7.0 → 1.8.0`.
+
+### pddl-solver `2.6.1 → 2.7.0`
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `classic_planner`, `numeric_planner` | A run that ends without a plan says `"Problem is unsolvable"` only when that is proven, and otherwise `"No plan found. This search can miss plans, ..."`. Before, it always said unsolvable, also for solvable problems. | **fix (behavior change)** | A reader that took the note as proof of unsolvability must check for the exact text `"Problem is unsolvable"`. |
+
+---
+
 ## 2026-12-22 — The simulator returns changes, not a whole state per step
 
 Marketplace `1.6.0 → 1.7.0`. In a pilot, simulator answers of 1.8 and 27.4 million characters made the next request too long for the LLM.
