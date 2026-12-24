@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.1.0
+
+`validate_plan`'s `report` no longer lists the steps that hold.
+
+- **`report` holds** the verdict, the plan length and metric and, for an invalid plan, the first step that fails with its unmet preconditions and values, or the goals that are not met.
+- **It no longer holds** a line for each step that holds, what that step changed, and the list of final numeric values.
+- Why: on a plan of 1,799 actions the answer had 266 thousand characters to say "valid", and an LLM reads a tool's answer again with every later request.
+- Not changed: `valid`, `status`, the shape of the answer, `details` (it still holds every step) and the other tools.
+
 ## 5.0.0
 
 **Breaking:** `get_state_transition` returns whole states only at the start and at the end, and the changes of each step in between.

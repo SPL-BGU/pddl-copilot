@@ -7,6 +7,18 @@ framework, which pins plugin behavior via its MCP bridge (`pddl_eval/chat.py`).
 
 ---
 
+## 2026-12-24 — The plan validator's report leaves out the steps that hold
+
+Marketplace `1.8.0 → 1.9.0`.
+
+### pddl-validator `5.0.0 → 5.1.0`
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `validate_plan` | `report` holds the verdict, the plan length and metric and, for an invalid plan, the first step that fails or the goals that are not met. The steps that hold, what they changed and the final numeric values are no longer listed. | **behavior change** (text only; the answer's shape is the same) | A reader that needs every step takes `details` (`verbose=True`) or `get_state_transition`. The line of the failing step is unchanged. |
+
+---
+
 ## 2026-12-23 — "Unsolvable" only when proven
 
 Marketplace `1.7.0 → 1.8.0`.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -181,6 +182,20 @@ def run_test_body() -> int:
         assert result["report"], "report must be non-empty so failures are diagnosable without details"
         assert "details" not in result
     test("validate_plan (invalid plan, verbose=False)", test_invalid_plan_verbose_false_still_diagnosable)
+
+    def test_plan_report_lists_no_step_that_holds():
+        full = validate_plan(DOMAIN, PROBLEM, VALID_PLAN)
+        assert "Plan is VALID" in full["report"] and "Step 1" not in full["report"], full["report"]
+        assert "Changed:" not in full["report"] and "Plan Execution" not in full["report"]
+        assert f"Plan length: {len(full['details']['phases']['execution']['steps'])} actions" in full["report"]
+        bad = validate_plan(DOMAIN, PROBLEM, INVALID_PLAN)
+        step = bad["details"]["phases"]["execution"]["failed_step"]
+        assert step is not None, "INVALID_PLAN is expected to fail at a step"
+        assert re.findall(r"^Step (\d+): ", bad["report"], re.M) == [str(step)], bad["report"]
+        assert "PRECONDITION FAILURE" in bad["report"] and "Unsatisfied: " in bad["report"]
+        unmet = validate_plan(DOMAIN, PROBLEM, [])
+        assert unmet["valid"] is False and "Unmet goal: " in unmet["report"], unmet["report"]
+    test("validate_plan (report: the verdict and the failing step only)", test_plan_report_lists_no_step_that_holds)
 
     def test_state_transition_verbose_default_has_report_details():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN)
