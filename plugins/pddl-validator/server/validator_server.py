@@ -14,6 +14,7 @@ from pydantic import Field, ValidationError
 import ast
 import json
 import os
+import re
 import shutil
 import uuid
 
@@ -202,6 +203,17 @@ def _syntax_result_to_dict(result, verbose: bool) -> dict:
     return out
 
 
+def _without_passed_steps(report: str) -> str:
+    """A plan's report without the steps that hold and without the list of final
+    numeric values: what is left is the verdict, the step that fails and why, or
+    the goals that are not met. On a long plan the rest is over 99% of the text,
+    and an LLM has to read it again with every later request."""
+    kept = [line for line in report.split("\n")
+            if not re.match(r"Step \d+: .*\u2713$|  Changed: |Final state numeric values: ", line)]
+    text = "\n".join(kept)
+    return text.replace("=== Plan Execution ===\n\n", "")   # its steps all held
+
+
 def _precondition_error_or_none(e: Exception, verbose: bool) -> dict | None:
     """Detect pyvalidator's unknown-fluent precondition-lookup exception and
     re-shape it as a structured INVALID verdict.
@@ -304,6 +316,8 @@ def validate_plan(
     """Executes a plan against a PDDL (domain, problem) and reports whether it reaches the
     goal via pyvalidator. The "valid" field reflects PLAN CORRECTNESS — preconditions held
     at each step and the goal is satisfied after the final action — not just syntax.
+    "report" gives the verdict and, for an invalid plan, the first step that fails and
+    why, or the goals that are not met. It does not list the steps that hold.
 
     An empty plan (`[]`) is valid input; it represents the empty plan, which is correct
     when the initial state already satisfies the goal.
@@ -334,7 +348,9 @@ def validate_plan(
                 return precondition_result
             return {"error": True, "message": f"Validation error: {e}"}
 
-        return _syntax_result_to_dict(result, verbose)
+        out = _syntax_result_to_dict(result, verbose)
+        out["report"] = _without_passed_steps(out["report"])
+        return out
 
 
 def _pddl_form(name: str) -> str:
