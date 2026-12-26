@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.0
+
+- **`get_state_transition` tells an early stop from a failure.** New fields `all_actions_applied` and `goal_reached` (null when the plan never simulates). Before, a sequence that applied fully and did not reach the goal came back as `valid: false`, `status: "INVALID"` and nothing else. `valid` and `status` are unchanged.
+- **The descriptions name only what a caller has.** They described the two shapes of `verbose`, also to a caller that is not offered the option, and `get_state_transition` pointed to a tool of another plugin. `verbose` is now described at the parameter. The option itself is unchanged.
+- **Pinned:** `pddl-pyvalidator`, `unified-planning`, `mcp` and `pydantic`. A commit of this plugin means one validator, whenever and wherever its environment is built.
+
 ## 5.1.0
 
 `validate_plan`'s `report` no longer lists the steps that hold.

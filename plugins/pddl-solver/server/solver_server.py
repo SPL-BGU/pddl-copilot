@@ -500,8 +500,7 @@ def classic_planner(
     """Computes a plan for a classical PDDL planning problem using Fast Downward
     (via up-fast-downward). Use this when the domain has no :functions; for domains
     that declare :functions, use numeric_planner instead. Does NOT support
-    durative/temporal actions (no planner in this server does). No Java runtime
-    required.
+    durative/temporal actions (no planner in this server does).
 
     `strategy` selects the Fast Downward search:
       - "lazy_greedy_cea" (default): fast satisficing search via the context-
@@ -554,18 +553,6 @@ def numeric_planner(
     Use this when the domain declares :functions; for purely classical domains,
     classic_planner is faster. Does NOT support durative/temporal actions.
 
-    Requires Java OpenJDK 17+ at runtime. If `java` on PATH already works at
-    >=17, no env mutation happens. Otherwise the server auto-discovers JDK
-    installs not on PATH (macOS: `/usr/libexec/java_home -v 17+`, which covers
-    `/Library/Java/JavaVirtualMachines/*`, plus Homebrew keg-only openjdk under
-    /opt/homebrew/opt and /usr/local/opt; Linux: /usr/lib/jvm) at startup, so
-    no manual JAVA_HOME setup is needed. If no JDK is installed:
-      - macOS (system Java stub detected): returns
-        {"error": True, "message": "Java runtime not found — required by ENHSP. ..."}
-      - Linux/Windows (JVM-launch failures look different across distros):
-        returns {"error": True, "message": "Planner failed with status ...",
-        "log": "..."} — the truncated `log` carries the actual JVM error.
-
     Returns:
         Solved:      {"plan": [str, ...], "solve_time": float}
         No plan:     {"plan": [], "solve_time": float, "note": "No plan found. ..."}
@@ -573,7 +560,7 @@ def numeric_planner(
                       NOT show that the problem is unsolvable.
         Error:       {"error": True, "reason": str, "message": str, ...}
                       `reason` is one of:
-                      - "java_missing": no Java runtime (see above)
+                      - "java_missing": this planner has no Java runtime
                       - "parse_error": the PDDL could not be parsed
                       - "bad_input": an argument is neither PDDL text nor an
                         existing file

@@ -7,6 +7,27 @@ framework, which pins plugin behavior via its MCP bridge (`pddl_eval/chat.py`).
 
 ---
 
+## 2026-12-26 — Descriptions, an early stop in the simulator, and pinned versions
+
+Marketplace `1.9.0 → 1.10.0`. The last version before the experiments freeze.
+
+### pddl-validator `5.1.0 → 5.2.0`
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `get_state_transition` | New fields `all_actions_applied` and `goal_reached`. | additive | None. |
+| all four | Shorter descriptions; `verbose` is described at the parameter only. | description | None. |
+
+### pddl-solver `2.7.0 → 2.7.1`
+
+| Tool | Change | Type | Migration |
+|---|---|---|---|
+| `numeric_planner` | The description no longer explains the Java install. | description | None. |
+
+Both plugins pin their packages.
+
+---
+
 ## 2026-12-24 — The plan validator's report leaves out the steps that hold
 
 Marketplace `1.8.0 → 1.9.0`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.1
+
+- **`numeric_planner`'s description no longer explains how to install Java.** An LLM reads the description with every request and cannot install anything. The server still finds a JDK by itself (17 or later; on macOS also Homebrew's keg-only `openjdk`), and the error `java_missing` still says what to install.
+- **Pinned:** `mcp` and `pydantic`, beside the planners that already were.
+- No change to what a planner returns.
+
 ## 2.7.0
 
 **A planner no longer calls a solvable problem unsolvable.** Every run that ended without a plan came back as `"Problem is unsolvable"`. The default strategy of `classic_planner` can miss plans: on a Sokoban problem with a plan of 10 steps it ended without one, and the tool said that there is none.
