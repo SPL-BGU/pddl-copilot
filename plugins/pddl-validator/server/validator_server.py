@@ -402,6 +402,8 @@ def get_state_transition(
         "valid" is true when every action could be applied and the goal holds at the end.
         A sequence of actions that can be applied and stops before the goal has "valid"
         false, "all_actions_applied" true and "goal_reached" false: its states are right.
+        When an action cannot be applied, the rest of the plan is not run and "goal_reached"
+        is false, even if the goal holds in the state before that action.
 
         "initial_state" and "final_state" are whole states in PDDL notation:
         {"true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}.
@@ -417,9 +419,9 @@ def get_state_transition(
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR",
         "PRECONDITION_ERROR". On a SYNTAX_ERROR (bad domain/problem), STRUCTURE_ERROR
-        (undefined action, wrong arity) or PRECONDITION_ERROR (uninitialized numeric
-        fluent) the plan never simulates, so "steps" is empty, and the two states and the
-        two fields above are null."""
+        (undefined action, wrong arity) the plan never simulates, so "steps" is empty, and the
+        two states and the two fields above are null. On a PRECONDITION_ERROR (uninitialized
+        numeric fluent) the answer has only "valid", "status" and "report"."""
     with _request_dir() as rd:
         try:
             dp = _ensure_file(domain, "domain.pddl", rd)
