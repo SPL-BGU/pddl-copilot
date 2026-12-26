@@ -197,9 +197,25 @@ def run_test_body() -> int:
         assert unmet["valid"] is False and "Unmet goal: " in unmet["report"], unmet["report"]
     test("validate_plan (report: the verdict and the failing step only)", test_plan_report_lists_no_step_that_holds)
 
+    def test_simulator_tells_stopping_early_from_failing():
+        look = lambda plan: {k: get_state_transition(DOMAIN, PROBLEM, plan, verbose=False)[k]  # noqa: E731
+                             for k in ("valid", "all_actions_applied", "goal_reached")}
+        assert look(VALID_PLAN) == {"valid": True, "all_actions_applied": True, "goal_reached": True}
+        assert look(VALID_PLAN.splitlines()[:1]) == {"valid": False, "all_actions_applied": True, "goal_reached": False}
+        assert look([]) == {"valid": False, "all_actions_applied": True, "goal_reached": False}
+        assert look(INVALID_PLAN) == {"valid": False, "all_actions_applied": False, "goal_reached": False}
+        broken = get_state_transition("(define (domain", PROBLEM, VALID_PLAN, verbose=False)
+        assert broken.get("error") or broken["all_actions_applied"] is None is broken["goal_reached"]
+    test("get_state_transition (an early stop is not a failure)", test_simulator_tells_stopping_early_from_failing)
+
+    def test_descriptions_name_only_what_the_caller_has():
+        for fn in (validate_domain, validate_problem, validate_plan, get_state_transition):
+            assert "verbose" not in fn.__doc__ and "get_trajectory" not in fn.__doc__, fn.__name__
+    test("descriptions (no other plugin's tool, no option)", test_descriptions_name_only_what_the_caller_has)
+
     def test_state_transition_verbose_default_has_report_details():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN)
-        assert set(result.keys()) == {"valid", "status", "report", "initial_state", "steps", "final_state", "details"}, f"Unexpected keys: {result.keys()}"
+        assert set(result.keys()) == {"valid", "status", "all_actions_applied", "goal_reached", "report", "initial_state", "steps", "final_state", "details"}, f"Unexpected keys: {result.keys()}"
     test("get_state_transition (default verbose=True)", test_state_transition_verbose_default_has_report_details)
 
     def _assert_changes_lead_to_every_state(domain, problem, plan):
@@ -225,7 +241,7 @@ def run_test_body() -> int:
 
     def test_state_transition_verbose_false_slim():
         result = get_state_transition(DOMAIN, PROBLEM, VALID_PLAN, verbose=False)
-        assert set(result.keys()) == {"valid", "status", "initial_state", "steps", "final_state"}, f"Unexpected keys: {result.keys()}"
+        assert set(result.keys()) == {"valid", "status", "all_actions_applied", "goal_reached", "initial_state", "steps", "final_state"}, f"Unexpected keys: {result.keys()}"
         assert all(set(s["changes"]) == {"now_true", "now_false", "numeric_values"} for s in result["steps"])
         _assert_changes_lead_to_every_state(DOMAIN, PROBLEM, VALID_PLAN)
         _assert_changes_lead_to_every_state(NUMERIC_DOMAIN, NUMERIC_PROBLEM, NUMERIC_PLAN)

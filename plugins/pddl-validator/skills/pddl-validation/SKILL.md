@@ -41,7 +41,7 @@ The three `validate_*` tools return:
 - `report` — human-readable text summary. For `validate_plan`: the verdict and, for an invalid plan, the first step that fails and why, or the goals that are not met. Steps that hold are not listed.
 - `details` (verbose=True only) — full structured validation result.
 
-`get_state_transition` returns `valid` + `status` + `initial_state` + `steps[]` + `final_state` (and `report` + `details` if verbose=True). A `SYNTAX_ERROR`/`STRUCTURE_ERROR`/`PRECONDITION_ERROR` `status` means the plan never simulated (empty `steps`, null states); a `VALID`/`INVALID` `status` means it executed. Invalid steps include per-precondition failure diagnostics with current values and deficit amounts.
+`get_state_transition` returns `valid` + `status` + `all_actions_applied` + `goal_reached` + `initial_state` + `steps[]` + `final_state` (and `report` + `details` if verbose=True). A `SYNTAX_ERROR`/`STRUCTURE_ERROR`/`PRECONDITION_ERROR` `status` means the plan never simulated (empty `steps`, null states); a `VALID`/`INVALID` `status` means it executed. A sequence that applies and stops before the goal has `valid` false and `all_actions_applied` true: it is unfinished, not wrong. Invalid steps include per-precondition failure diagnostics with current values and deficit amounts.
 
 ### `verbose=False` (size-sensitive callers)
 

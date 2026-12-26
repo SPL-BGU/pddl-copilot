@@ -245,7 +245,7 @@ def _precondition_error_or_none(e: Exception, verbose: bool) -> dict | None:
 @mcp.tool(annotations={"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False})
 def validate_domain(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
-    verbose: Annotated[bool, Field(description="When True (default), returns the full pyvalidator 'details' dict alongside the summary. Set False to drop 'details' for size-sensitive callers.")] = True,
+    verbose: Annotated[bool, Field(description="When True (default), the answer also has 'details', the full pyvalidator result as a dict. Set False to leave it out.")] = True,
 ) -> dict:
     """Validates a PDDL domain's syntax, types, and structural consistency via pyvalidator.
     This is NOT a lexical-only check — it covers type-hierarchy soundness, predicate arity,
@@ -253,10 +253,8 @@ def validate_domain(
     its domain, use validate_problem. To grade a plan, use validate_plan.
 
     Returns:
-        verbose=True:  {"valid": bool, "status": str, "report": str, "details": dict}
-        verbose=False: {"valid": bool, "status": str, "report": str}
-                       (drops "details" only — "report" is retained)
-        Error:         {"error": True, "message": str}
+        {"valid": bool, "status": str, "report": str}
+        Error: {"error": True, "message": str}
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR"."""
     with _request_dir() as rd:
@@ -277,7 +275,7 @@ def validate_domain(
 def validate_problem(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
     problem: Annotated[str, Field(description="PDDL content string or absolute file path to a .pddl file for the problem.")],
-    verbose: Annotated[bool, Field(description="When True (default), returns the full pyvalidator 'details' dict alongside the summary. Set False to drop 'details' for size-sensitive callers.")] = True,
+    verbose: Annotated[bool, Field(description="When True (default), the answer also has 'details', the full pyvalidator result as a dict. Set False to leave it out.")] = True,
 ) -> dict:
     """Validates that a PDDL problem is consistent with its domain via pyvalidator.
     Checks domain syntax, problem syntax, and that the problem's objects, predicates,
@@ -285,10 +283,8 @@ def validate_problem(
     use validate_plan.
 
     Returns:
-        verbose=True:  {"valid": bool, "status": str, "report": str, "details": dict}
-        verbose=False: {"valid": bool, "status": str, "report": str}
-                       (drops "details" only — "report" is retained)
-        Error:         {"error": True, "message": str}
+        {"valid": bool, "status": str, "report": str}
+        Error: {"error": True, "message": str}
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR"."""
     with _request_dir() as rd:
@@ -311,7 +307,7 @@ def validate_plan(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
     problem: Annotated[str, Field(description="PDDL content string or absolute file path to a .pddl file for the problem definition.")],
     plan: Annotated[Union[str, list[str]], Field(description="Plan as list of action strings, content string, or absolute file path. An empty list is valid — it represents the empty plan, correct when the initial state already satisfies the goal.")],
-    verbose: Annotated[bool, Field(description="When True (default), returns the full pyvalidator 'details' dict alongside the summary. Set False to drop 'details' for size-sensitive callers.")] = True,
+    verbose: Annotated[bool, Field(description="When True (default), the answer also has 'details', the full pyvalidator result as a dict. Set False to leave it out.")] = True,
 ) -> dict:
     """Executes a plan against a PDDL (domain, problem) and reports whether it reaches the
     goal via pyvalidator. The "valid" field reflects PLAN CORRECTNESS — preconditions held
@@ -323,11 +319,8 @@ def validate_plan(
     when the initial state already satisfies the goal.
 
     Returns:
-        verbose=True:  {"valid": bool, "status": str, "report": str, "details": dict}
-        verbose=False: {"valid": bool, "status": str, "report": str}
-                       (drops "details" only — "report" is retained. This is asymmetric
-                        with get_state_transition, which drops BOTH at verbose=False.)
-        Error:         {"error": True, "message": str}
+        {"valid": bool, "status": str, "report": str}
+        Error: {"error": True, "message": str}
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR",
         or "PRECONDITION_ERROR" (numeric plan referenced an uninitialized fluent —
@@ -388,27 +381,29 @@ def get_state_transition(
     domain: Annotated[str, Field(description="PDDL content string (e.g., '(define (domain ...) ...)') or absolute file path to a .pddl file.")],
     problem: Annotated[str, Field(description="PDDL content string or absolute file path to a .pddl file for the problem definition.")],
     plan: Annotated[Union[str, list[str]], Field(description="Plan as list of action strings, content string, or absolute file path. An empty list simulates the empty plan (initial state = final state).")],
-    verbose: Annotated[bool, Field(description="When True (default), returns the verbose pyvalidator 'report' and 'details' fields alongside the structured steps and states. Set False to drop both for size-sensitive callers.")] = True,
+    verbose: Annotated[bool, Field(description="When True (default), the answer also has 'report', the run as text, and 'details', the full pyvalidator result as a dict. Set False to leave both out.")] = True,
 ) -> dict:
     """Simulates plan execution step-by-step. Returns the full initial state, what each
     action changes, and the full final state, with rich precondition-failure diagnostics
     on bad steps (current values, deficits).
-    Use this to debug WHY a plan fails or inspect intermediate states. For a PASS/FAIL
-    verdict only, use validate_plan (cheaper, flat shape). For a clean state-action-state
-    sequence on a known-valid plan (training data, visualization, backend-agnostic
-    extraction), use the parser's `get_trajectory` — leaner output, no diagnostics.
+    Use this to see WHY a plan fails, or the states that it passes through. For a verdict
+    only, use validate_plan.
 
     An empty plan (`[]`) simulates the empty plan (initial state = final state).
 
     Returns:
-        verbose=True:  {"valid": bool, "status": str, "report": str, "initial_state": dict, "steps": list, "final_state": dict, "details": dict}
-        verbose=False: {"valid": bool, "status": str, "initial_state": dict, "steps": list, "final_state": dict}
-                       (drops BOTH "report" and "details". This is asymmetric with
-                        validate_plan, where verbose=False keeps "report".)
-        Precondition:  {"valid": False, "status": "PRECONDITION_ERROR", "report": str, ...}
-                       (numeric plan referenced an uninitialized fluent — verbose=True
-                        adds a "details" key; steps and the two states are not produced)
-        Error:         {"error": True, "message": str}
+        {"valid": bool, "status": str, "all_actions_applied": bool, "goal_reached": bool,
+         "initial_state": dict, "steps": list, "final_state": dict}
+        Precondition: {"valid": False, "status": "PRECONDITION_ERROR", "report": str}
+                      (numeric plan referenced an uninitialized fluent; steps and the two
+                       states are not produced)
+        Error:        {"error": True, "message": str}
+
+        "valid" is true when every action could be applied and the goal holds at the end.
+        A sequence of actions that can be applied and stops before the goal has "valid"
+        false, "all_actions_applied" true and "goal_reached" false: its states are right.
+        When an action cannot be applied, the rest of the plan is not run and "goal_reached"
+        is false, even if the goal holds in the state before that action.
 
         "initial_state" and "final_state" are whole states in PDDL notation:
         {"true_predicates": ["(on a b)", ...], "numeric_values": ["(= (fuel t1) 5)", ...]}.
@@ -424,9 +419,9 @@ def get_state_transition(
 
         status is one of: "VALID", "INVALID", "SYNTAX_ERROR", "STRUCTURE_ERROR",
         "PRECONDITION_ERROR". On a SYNTAX_ERROR (bad domain/problem), STRUCTURE_ERROR
-        (undefined action, wrong arity) or PRECONDITION_ERROR (uninitialized numeric
-        fluent) the plan never simulates, so "steps" is empty and the two states are null — read
-        "status" to tell that apart from a plan that executed and failed."""
+        (undefined action, wrong arity) the plan never simulates, so "steps" is empty, and the
+        two states and the two fields above are null. On a PRECONDITION_ERROR (uninitialized
+        numeric fluent) the answer has only "valid", "status" and "report"."""
     with _request_dir() as rd:
         try:
             dp = _ensure_file(domain, "domain.pddl", rd)
@@ -477,9 +472,13 @@ def get_state_transition(
         # Whole states only at the two ends: a whole state per step repeats every fact that
         # never changes, and made one answer 27 million characters long.
         snaps = result.trajectory
+        applied = all(s["status"] == "OK" for s in steps) if snaps else None
         out = {
             "valid": result.is_valid,
             "status": result.status,
+            # A plan's first actions, without the rest, are not wrong: they only stop early.
+            "all_actions_applied": applied,
+            "goal_reached": bool(applied and not result.unsatisfied_goals) if snaps else None,
             "initial_state": _full_state(snaps[0]) if snaps else None,
             "steps": steps,
             "final_state": _full_state(snaps[-1]) if snaps else None,
